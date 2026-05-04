@@ -1,0 +1,10 @@
+# PyTorch with CUDA 12.4 — must be installed via the PyTorch index, not PyPI:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+torch
+torchvision
+
+# Everything else installs normally:
+#   pip install -r requirements.txt
+easyocr
+Pillow
+tqdm

@@ -1,0 +1,11 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Project data — DB can be several GB after the full run
+data/
+
+# Claude Code local settings
+.claude/
