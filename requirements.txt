@@ -8,3 +8,4 @@ torchvision
 easyocr
 Pillow
 tqdm
+flask

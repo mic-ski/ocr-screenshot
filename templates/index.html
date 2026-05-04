@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>OCR Search</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #f1f5f9;
+    color: #1e293b;
+    min-height: 100vh;
+  }
+
+  header {
+    background: #1e293b;
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  header h1 {
+    color: #f8fafc;
+    font-size: 1.1rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  #search-form {
+    display: flex;
+    gap: 8px;
+    flex: 1;
+    max-width: 720px;
+  }
+
+  #query {
+    flex: 1;
+    padding: 10px 14px;
+    border: none;
+    border-radius: 6px;
+    font-size: 1rem;
+    outline: none;
+    background: #f8fafc;
+  }
+
+  #query:focus { box-shadow: 0 0 0 2px #3b82f6; }
+
+  #limit {
+    padding: 10px 8px;
+    border: none;
+    border-radius: 6px;
+    background: #334155;
+    color: #e2e8f0;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+
+  #search-btn {
+    padding: 10px 20px;
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 1rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  #search-btn:hover { background: #1d4ed8; }
+
+  main { padding: 24px 32px; max-width: 960px; margin: 0 auto; }
+
+  #status {
+    color: #64748b;
+    font-size: 0.9rem;
+    margin-bottom: 16px;
+    min-height: 1.4em;
+  }
+
+  #status.error { color: #dc2626; }
+
+  .result {
+    background: white;
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .result-body { flex: 1; min-width: 0; }
+
+  .result-title {
+    font-weight: 600;
+    font-size: 0.95rem;
+    margin-bottom: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .result-meta {
+    font-size: 0.8rem;
+    color: #64748b;
+    margin-bottom: 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .result-snippet {
+    font-size: 0.88rem;
+    line-height: 1.6;
+    color: #374151;
+  }
+
+  .result-snippet mark {
+    background: #fef08a;
+    color: #1e293b;
+    border-radius: 2px;
+    padding: 0 2px;
+    font-style: normal;
+  }
+
+  .open-btn {
+    padding: 7px 14px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    color: #1e293b;
+  }
+
+  .open-btn:hover { background: #e2e8f0; }
+  .open-btn.opened { color: #16a34a; border-color: #86efac; background: #f0fdf4; }
+
+  #no-results { color: #64748b; text-align: center; padding: 48px 0; font-size: 1rem; }
+
+  .hint {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>OCR Search</h1>
+  <form id="search-form" onsubmit="return false;">
+    <input id="query" type="text" placeholder='e.g.  warszawa   or   "nginx config"   or   react*' autofocus>
+    <select id="limit" title="Max results">
+      <option value="10">10</option>
+      <option value="20" selected>20</option>
+      <option value="50">50</option>
+      <option value="100">100</option>
+    </select>
+    <button id="search-btn" type="submit">Search</button>
+  </form>
+</header>
+
+<main>
+  <div id="status"></div>
+  <div id="results"></div>
+  <p class="hint">
+    Tips: multiple words = AND &nbsp;|&nbsp; <code>word OR other</code> &nbsp;|&nbsp;
+    <code>config*</code> prefix &nbsp;|&nbsp; <code>"exact phrase"</code>
+  </p>
+</main>
+
+<script>
+  const form    = document.getElementById('search-form');
+  const input   = document.getElementById('query');
+  const limitEl = document.getElementById('limit');
+  const status  = document.getElementById('status');
+  const results = document.getElementById('results');
+
+  form.addEventListener('submit', runSearch);
+
+  async function runSearch() {
+    const q = input.value.trim();
+    if (!q) return;
+
+    status.className = '';
+    status.textContent = 'Searching…';
+    results.innerHTML = '';
+
+    let data;
+    try {
+      const res = await fetch(`/search?q=${encodeURIComponent(q)}&limit=${limitEl.value}`);
+      data = await res.json();
+      if (!res.ok) {
+        status.className = 'error';
+        status.textContent = 'Query error: ' + (data.error ?? res.statusText);
+        return;
+      }
+    } catch (e) {
+      status.className = 'error';
+      status.textContent = 'Server unreachable.';
+      return;
+    }
+
+    if (data.length === 0) {
+      status.textContent = `No results for "${q}"`;
+      return;
+    }
+
+    status.textContent = `${data.length} result(s) for "${q}"`;
+    results.innerHTML = data.map((r, i) => renderResult(r, i + 1)).join('');
+  }
+
+  function renderResult(r, n) {
+    const dims    = (r.width && r.height) ? `${r.width}×${r.height}` : '';
+    const rank    = parseFloat(r.rank).toFixed(2);
+    const snippet = renderSnippet(r.snippet ?? '');
+    const path    = escHtml(r.path ?? '');
+    const name    = escHtml(r.filename ?? r.path ?? '');
+
+    return `
+      <div class="result">
+        <div class="result-body">
+          <div class="result-title" title="${path}">[${n}] ${name}${dims ? '  <span style="font-weight:400;color:#64748b">${dims}</span>' : ''}</div>
+          <div class="result-meta" title="${path}">${path}</div>
+          <div class="result-snippet">${snippet}</div>
+        </div>
+        <button class="open-btn" onclick="openFile(this, '${path.replace(/'/g, "\\'")}')">Open</button>
+      </div>`;
+  }
+
+  async function openFile(btn, path) {
+    await fetch(`/open?path=${encodeURIComponent(path)}`);
+    btn.textContent = 'Opened ✓';
+    btn.classList.add('opened');
+    setTimeout(() => { btn.textContent = 'Open'; btn.classList.remove('opened'); }, 2000);
+  }
+
+  // Escape HTML in everything except the <mark> tags we inserted ourselves
+  function renderSnippet(raw) {
+    return raw
+      .split(/(<\/?mark>)/)
+      .map(part => (part === '<mark>' || part === '</mark>') ? part : escHtml(part))
+      .join('');
+  }
+
+  function escHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+</script>
+
+</body>
+</html>
